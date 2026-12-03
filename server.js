@@ -28,7 +28,7 @@ const upload = multer({
     limits: { fileSize: 500 * 1024 * 1024 } // Máx 500 MB por archivo subido
 });
 
-const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=tv,android_vr,web" ${cookieFlag}`;
+const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=mweb,tv_embedded,web" ${cookieFlag}`;
 
 app.get('/', (req, res) => {
     res.send('Motor Luis Gamer Nube Seguro Activo 24/7');
@@ -62,10 +62,7 @@ app.post('/api/detectar-virales', (req, res) => {
     exec(cmdAudio, (err, stdout, stderr) => {
         if (err || !fs.existsSync(audioTemp)) {
             console.error('Error yt-dlp scan:', stderr);
-            const detalle = (stderr || '').includes('Sign in')
-                ? 'YouTube pidió iniciar sesión. Verifica YT_COOKIES en Render o sube el video desde tu PC/Celular.'
-                : 'No se pudo analizar el audio de este enlace.';
-            return res.status(500).json({ error: detalle });
+            return res.status(500).json({ error: 'No se pudo analizar el audio de este enlace (si es un directo en curso, usa Renderizar Clips directo).' });
         }
         analizarPicosAudio(audioTemp, res);
     });
@@ -107,7 +104,7 @@ function analizarPicosAudio(rutaArchivo, res) {
     });
 }
 
-// 2. GENERADOR DE CLIPS POR ENLACE (YOUTUBE, TWITCH, KICK, DIRECTOS)
+// 2. GENERADOR DE CLIPS POR ENLACE (YOUTUBE, DIRECTOS EN VIVO, TWITCH, KICK)
 app.post('/api/generar-clip', (req, res) => {
     const { url, inicio, fin, formato, textoSubtitulo } = req.body;
     if (!url) return res.status(400).json({ error: 'Falta el enlace del video o directo' });
@@ -124,9 +121,12 @@ app.post('/api/generar-clip', (req, res) => {
         const esEnVivo = (stdoutInfo || '').trim().toLowerCase() === 'true';
 
         if (esEnVivo) {
-            exec(`yt-dlp ${YT_ARGS} -g "${url}"`, (errUrl, streamUrl) => {
+            exec(`yt-dlp ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errUrl, streamUrl, stderrUrl) => {
                 const realStream = (streamUrl || '').trim().split('\n')[0];
-                if (errUrl || !realStream) return res.status(500).json({ error: 'No se pudo obtener el flujo en vivo.' });
+                if (errUrl || !realStream) {
+                    console.error('Error live URL:', stderrUrl);
+                    return res.status(500).json({ error: 'No se pudo obtener el flujo en vivo.' });
+                }
 
                 const cmdLiveClip = `ffmpeg -y -i "${realStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
                 exec(cmdLiveClip, (errLive) => {
@@ -135,14 +135,11 @@ app.post('/api/generar-clip', (req, res) => {
                 });
             });
         } else {
-            const cmdDescarga = `yt-dlp ${YT_ARGS} --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
+            const cmdDescarga = `yt-dlp ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
                 if (err || !fs.existsSync(tempVideo)) {
                     console.error('Error yt-dlp clip:', stderr);
-                    const msg = (stderr || '').includes('Sign in')
-                        ? 'YouTube pidió iniciar sesión. Revisa YT_COOKIES en Render o sube el archivo desde tu PC/Celular.'
-                        : 'No se pudo descargar el fragmento del video.';
-                    return res.status(500).json({ error: msg });
+                    return res.status(500).json({ error: 'No se pudo descargar el fragmento del video.' });
                 }
                 renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
             });
