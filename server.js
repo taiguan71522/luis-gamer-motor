@@ -14,7 +14,11 @@ const dirSalidas = path.join(__dirname, 'salidas');
 if (!fs.existsSync(dirSalidas)) fs.mkdirSync(dirSalidas);
 app.use('/salidas', express.static(dirSalidas));
 
-// Cargar cookies de YouTube desde variable de entorno YT_COOKIES en Render
+const upload = multer({
+    dest: dirSalidas,
+    limits: { fileSize: 500 * 1024 * 1024 }
+});
+
 const cookiesPath = '/tmp/cookies.txt';
 let cookieFlag = '';
 if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
@@ -23,19 +27,12 @@ if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
     console.log('Cookies de YouTube cargadas correctamente.');
 }
 
-const upload = multer({
-    dest: dirSalidas,
-    limits: { fileSize: 500 * 1024 * 1024 } // Máx 500 MB por archivo subido
-});
-
 const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=tv,mweb,web" ${cookieFlag}`;
-
 
 app.get('/', (req, res) => {
     res.send('Motor Luis Gamer Nube Seguro Activo 24/7');
 });
 
-// Limpieza automática cada 10 min: borra archivos con más de 20 min
 setInterval(() => {
     fs.readdir(dirSalidas, (err, archivos) => {
         if (err) return;
@@ -51,7 +48,6 @@ setInterval(() => {
     });
 }, 10 * 60 * 1000);
 
-// 1. DETECTOR DE MOMENTOS VIRALES (POR ENLACE)
 app.post('/api/detectar-virales', (req, res) => {
     const { url } = req.body;
     if (!url) return res.status(400).json({ error: 'Falta el enlace del video' });
@@ -63,13 +59,12 @@ app.post('/api/detectar-virales', (req, res) => {
     exec(cmdAudio, (err, stdout, stderr) => {
         if (err || !fs.existsSync(audioTemp)) {
             console.error('Error yt-dlp scan:', stderr);
-            return res.status(500).json({ error: 'No se pudo analizar el audio de este enlace (si es un directo en curso, usa Renderizar Clips directo).' });
+            return res.status(500).json({ error: 'No se pudo analizar el audio de este enlace.' });
         }
         analizarPicosAudio(audioTemp, res);
     });
 });
 
-// 1B. DETECTOR DE MOMENTOS VIRALES (POR ARCHIVO SUBIDO DESDE PC/CELULAR)
 app.post('/api/detectar-virales-archivo', upload.single('video'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No se recibió ningún archivo de video.' });
     analizarPicosAudio(req.file.path, res);
@@ -105,7 +100,6 @@ function analizarPicosAudio(rutaArchivo, res) {
     });
 }
 
-// 2. GENERADOR DE CLIPS POR ENLACE (YOUTUBE, DIRECTOS EN VIVO, TWITCH, KICK)
 app.post('/api/generar-clip', (req, res) => {
     const { url, inicio, fin, formato, textoSubtitulo } = req.body;
     if (!url) return res.status(400).json({ error: 'Falta el enlace del video o directo' });
@@ -133,9 +127,9 @@ app.post('/api/generar-clip', (req, res) => {
                 exec(cmdLiveClip, (errLive) => {
                     if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
                     renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
-                }); 
-            } else {       
-
+                });
+            });
+        } else {
             const cmdDescarga = `yt-dlp ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
                 if (!err && fs.existsSync(tempVideo)) {
@@ -157,12 +151,9 @@ app.post('/api/generar-clip', (req, res) => {
                 });
             });
         }
-
-        
-    
+    });
 });
 
-// 2B. GENERADOR DE CLIPS DESDE ARCHIVO SUBIDO (100% INFALIBLE EN LA NUBE)
 app.post('/api/generar-clip-archivo', upload.single('video'), (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No se recibió el archivo de video.' });
 
@@ -214,7 +205,6 @@ function renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchi
     });
 }
 
-// Manejo de errores de subida (ej. archivo demasiado grande)
 app.use((err, req, res, next) => {
     if (err instanceof multer.MulterError) {
         return res.status(400).json({ error: 'El video excede el límite máximo de 500 MB.' });
