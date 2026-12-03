@@ -133,8 +133,8 @@ app.post('/api/generar-clip', (req, res) => {
                 exec(cmdLiveClip, (errLive) => {
                     if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
                     renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
-                }); });
-        } else {       
+                }); 
+            } else {       
 
             const cmdDescarga = `yt-dlp ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
@@ -158,8 +158,8 @@ app.post('/api/generar-clip', (req, res) => {
             });
         }
 
-        }
-    });
+        
+    
 });
 
 // 2B. GENERADOR DE CLIPS DESDE ARCHIVO SUBIDO (100% INFALIBLE EN LA NUBE)
