@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json());
 
@@ -13,12 +14,21 @@ const dirSalidas = path.join(__dirname, 'salidas');
 if (!fs.existsSync(dirSalidas)) fs.mkdirSync(dirSalidas);
 app.use('/salidas', express.static(dirSalidas));
 
+// Cargar cookies de YouTube desde variable de entorno YT_COOKIES en Render
+const cookiesPath = '/tmp/cookies.txt';
+let cookieFlag = '';
+if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
+    fs.writeFileSync(cookiesPath, process.env.YT_COOKIES.trim());
+    cookieFlag = `--cookies "${cookiesPath}"`;
+    console.log('Cookies de YouTube cargadas correctamente.');
+}
+
 const upload = multer({
     dest: dirSalidas,
-    limits: { fileSize: 150 * 1024 * 1024 } // Máx 150 MB por archivo subido
+    limits: { fileSize: 500 * 1024 * 1024 } // Máx 500 MB por archivo subido
 });
 
-const YT_ARGS = '--no-playlist --js-runtimes node --extractor-args "youtube:player_client=android_vr,web"';
+const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=tv,android_vr,web" ${cookieFlag}`;
 
 app.get('/', (req, res) => {
     res.send('Motor Luis Gamer Nube Seguro Activo 24/7');
@@ -51,8 +61,9 @@ app.post('/api/detectar-virales', (req, res) => {
 
     exec(cmdAudio, (err, stdout, stderr) => {
         if (err || !fs.existsSync(audioTemp)) {
+            console.error('Error yt-dlp scan:', stderr);
             const detalle = (stderr || '').includes('Sign in')
-                ? 'YouTube bloqueó la IP de la nube para este video. Usa el botón de subir video desde tu PC/Celular.'
+                ? 'YouTube pidió iniciar sesión. Verifica YT_COOKIES en Render o sube el video desde tu PC/Celular.'
                 : 'No se pudo analizar el audio de este enlace.';
             return res.status(500).json({ error: detalle });
         }
@@ -127,8 +138,9 @@ app.post('/api/generar-clip', (req, res) => {
             const cmdDescarga = `yt-dlp ${YT_ARGS} --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
                 if (err || !fs.existsSync(tempVideo)) {
+                    console.error('Error yt-dlp clip:', stderr);
                     const msg = (stderr || '').includes('Sign in')
-                        ? 'YouTube bloqueó la descarga en la nube para este video. Usa la opción de subir archivo desde tu PC/Celular.'
+                        ? 'YouTube pidió iniciar sesión. Revisa YT_COOKIES en Render o sube el archivo desde tu PC/Celular.'
                         : 'No se pudo descargar el fragmento del video.';
                     return res.status(500).json({ error: msg });
                 }
@@ -189,6 +201,14 @@ function renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchi
         });
     });
 }
+
+// Manejo de errores de subida (ej. archivo demasiado grande)
+app.use((err, req, res, next) => {
+    if (err instanceof multer.MulterError) {
+        return res.status(400).json({ error: 'El video excede el límite máximo de 500 MB.' });
+    }
+    res.status(500).json({ error: err.message || 'Error interno en el servidor.' });
+});
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log('Motor Luis Gamer Nube Seguro listo en puerto ' + PORT));
