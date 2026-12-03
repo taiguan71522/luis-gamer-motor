@@ -28,7 +28,8 @@ const upload = multer({
     limits: { fileSize: 500 * 1024 * 1024 } // Máx 500 MB por archivo subido
 });
 
-const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=mweb,tv_embedded,web" ${cookieFlag}`;
+const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=tv,mweb,web" ${cookieFlag}`;
+
 
 app.get('/', (req, res) => {
     res.send('Motor Luis Gamer Nube Seguro Activo 24/7');
@@ -132,17 +133,31 @@ app.post('/api/generar-clip', (req, res) => {
                 exec(cmdLiveClip, (errLive) => {
                     if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
                     renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
-                });
-            });
-        } else {
+                }); });
+        } else {       
+
             const cmdDescarga = `yt-dlp ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
-                if (err || !fs.existsSync(tempVideo)) {
-                    console.error('Error yt-dlp clip:', stderr);
-                    return res.status(500).json({ error: 'No se pudo descargar el fragmento del video.' });
+                if (!err && fs.existsSync(tempVideo)) {
+                    return renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                 }
-                renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
+                exec(`yt-dlp ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errFallback, streamFallback) => {
+                    const urlStream = (streamFallback || '').trim().split('\n')[0];
+                    if (errFallback || !urlStream) {
+                        console.error('Error yt-dlp clip:', stderr);
+                        return res.status(500).json({ error: 'No se pudo descargar el fragmento del video.' });
+                    }
+                    const cmdStream = `ffmpeg -y -i "${urlStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+                    exec(cmdStream, (errStream) => {
+                        if (errStream || !fs.existsSync(tempVideo)) {
+                            return res.status(500).json({ error: 'No se pudo capturar el flujo del video.' });
+                        }
+                        renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
+                    });
+                });
             });
+        }
+
         }
     });
 });
