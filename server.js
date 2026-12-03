@@ -27,7 +27,8 @@ if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
     console.log('Cookies de YouTube cargadas correctamente.');
 }
 
-const YT_ARGS = `--no-playlist --js-runtimes node --extractor-args "youtube:player_client=tv,mweb,web" ${cookieFlag}`;
+const YT_ARGS = `--no-playlist --js-runtimes node --remote-components ejs:github --extractor-args "youtube:player_client=android_vr,ios,tv"`;
+
 
 app.get('/', (req, res) => {
     res.send('Motor Luis Gamer Nube Seguro Activo 24/7');
