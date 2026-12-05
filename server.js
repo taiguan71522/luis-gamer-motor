@@ -63,7 +63,7 @@ app.post('/api/detectar-virales', (req, res) => {
 
     const idScan = 'scan_' + Date.now();
     const audioTemp = path.join(dirSalidas, idScan + '.m4a');
-const cmdAudio = `"${ytdlpBin}" ${YT_ARGS} -f "ba[ext=m4a]/ba" -o "${audioTemp}" "${url}"`;
+    const cmdAudio = `"${ytdlpBin}" ${YT_ARGS} --live-from-start -f "ba[ext=m4a]/ba" --download-sections "*0-900" -o "${audioTemp}" "${url}"`;
 
     exec(cmdAudio, (err, stdout, stderr) => {
         if (err || !fs.existsSync(audioTemp)) {
@@ -124,21 +124,27 @@ app.post('/api/generar-clip', (req, res) => {
   exec(`"${ytdlpBin}" ${YT_ARGS} --print is_live "${url}"`, (errInfo, stdoutInfo) => {
         const esEnVivo = (stdoutInfo || '').trim().toLowerCase() === 'true';
 
-        if (esEnVivo) {
-      exec(`"${ytdlpBin}" ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errUrl, streamUrl, stderrUrl) => {
-                const realStream = (streamUrl || '').trim().split('\n')[0];
-                if (errUrl || !realStream) {
-                    console.error('Error live URL:', stderrUrl);
-                    return res.status(500).json({ error: 'No se pudo obtener el flujo en vivo.' });
+            if (esEnVivo) {
+            const cmdDvr = `"${ytdlpBin}" ${YT_ARGS} --live-from-start -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --merge-output-format mp4 -o "${tempVideo}" "${url}"`;
+            exec(cmdDvr, (errDvr) => {
+                if (!errDvr && fs.existsSync(tempVideo)) {
+                    return renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                 }
-
-           const cmdLiveClip = `"${ffmpegBin}" -y -i "${realStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
-                exec(cmdLiveClip, (errLive) => {
-                    if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
-                    renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
+                exec(`"${ytdlpBin}" ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errUrl, streamUrl, stderrUrl) => {
+                    const realStream = (streamUrl || '').trim().split('\n')[0];
+                    if (errUrl || !realStream) {
+                        console.error('Error live URL:', stderrUrl);
+                        return res.status(500).json({ error: 'No se pudo obtener el flujo en vivo.' });
+                    }
+                    const cmdLiveClip = `"${ffmpegBin}" -y -i "${realStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+                    exec(cmdLiveClip, (errLive) => {
+                        if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
+                        renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
+                    });
                 });
             });
         } else {
+      
   const cmdDescarga = `"${ytdlpBin}" ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
                 if (!err && fs.existsSync(tempVideo)) {
