@@ -150,14 +150,14 @@ app.post('/api/generar-clip', (req, res) => {
                         console.error('Error yt-dlp clip:', stderr);
                         return res.status(500).json({ error: 'No se pudo descargar el fragmento del video.' });
                     }
-                    const cmdStream = `"${ffmpegBin}" -y -i "${urlStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+                 const cmdStream = `"${ffmpegBin}" -y -i "${urlStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
                     exec(cmdStream, (errStream) => {
                         if (errStream || !fs.existsSync(tempVideo)) {
                             return res.status(500).json({ error: 'No se pudo capturar el flujo del video.' });
                         }
                         renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                     });
-
+                });
             });
         }
     });
