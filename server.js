@@ -11,15 +11,23 @@ app.use(cors());
 app.use(express.json());
 
 const dirSalidas = path.join(__dirname, 'salidas');
-if (!fs.existsSync(dirSalidas)) fs.mkdirSync(dirSalidas);
+if (!fs.existsSync(dirSalidas)) fs.mkdirSync(dirSalidas, { recursive: true });
 app.use('/salidas', express.static(dirSalidas));
 
 const upload = multer({
-    dest: dirSalidas,
-    limits: { fileSize: 500 * 1024 * 1024 }
+  dest: dirSalidas,
+  limits: { fileSize: 500 * 1024 * 1024 }
 });
 
-const cookiesPath = '/tmp/cookies.txt';
+const esWindows = process.platform === 'win32';
+const ytdlpBin = esWindows ? path.join(__dirname, 'yt-dlp.exe') : 'yt-dlp';
+const ffmpegBin = esWindows ? path.join(__dirname, 'ffmpeg.exe') : 'ffmpeg';
+const whisperBin = esWindows
+  ? (fs.existsSync(path.join(__dirname, 'whisper-cli.exe')) ? path.join(__dirname, 'whisper-cli.exe') : path.join(__dirname, 'main.exe'))
+  : path.join(__dirname, 'whisper-cli');
+const whisperModel = path.join(__dirname, 'ggml-base.bin');
+
+const cookiesPath = path.join(__dirname, 'cookies.txt');
 let cookieFlag = '';
 if (process.env.YT_COOKIES && process.env.YT_COOKIES.trim()) {
     fs.writeFileSync(cookiesPath, process.env.YT_COOKIES.trim());
@@ -55,7 +63,7 @@ app.post('/api/detectar-virales', (req, res) => {
 
     const idScan = 'scan_' + Date.now();
     const audioTemp = path.join(dirSalidas, idScan + '.m4a');
-    const cmdAudio = `yt-dlp ${YT_ARGS} -f "ba[ext=m4a]/ba" -o "${audioTemp}" "${url}"`;
+const cmdAudio = `"${ytdlpBin}" ${YT_ARGS} -f "ba[ext=m4a]/ba" -o "${audioTemp}" "${url}"`;
 
     exec(cmdAudio, (err, stdout, stderr) => {
         if (err || !fs.existsSync(audioTemp)) {
@@ -72,7 +80,7 @@ app.post('/api/detectar-virales-archivo', upload.single('video'), (req, res) => 
 });
 
 function analizarPicosAudio(rutaArchivo, res) {
-    const cmdVol = `ffmpeg -i "${rutaArchivo}" -af "silencedetect=noise=-22dB:d=1.5" -f null -`;
+const cmdVol = `"${ffmpegBin}" -i "${rutaArchivo}" -af "silencedetect=noise=-22dB:d=1.5" -f null -`;
     exec(cmdVol, (errVol, stdoutVol, stderrVol) => {
         if (fs.existsSync(rutaArchivo)) fs.unlinkSync(rutaArchivo);
 
@@ -113,36 +121,36 @@ app.post('/api/generar-clip', (req, res) => {
     const duracion = Math.max(5, Math.min(90, (Number(fin) || 30) - segInicio));
     const baseUrl = `${req.protocol}://${req.get('host')}`;
 
-    exec(`yt-dlp ${YT_ARGS} --print is_live "${url}"`, (errInfo, stdoutInfo) => {
+  exec(`"${ytdlpBin}" ${YT_ARGS} --print is_live "${url}"`, (errInfo, stdoutInfo) => {
         const esEnVivo = (stdoutInfo || '').trim().toLowerCase() === 'true';
 
         if (esEnVivo) {
-            exec(`yt-dlp ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errUrl, streamUrl, stderrUrl) => {
+      exec(`"${ytdlpBin}" ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errUrl, streamUrl, stderrUrl) => {
                 const realStream = (streamUrl || '').trim().split('\n')[0];
                 if (errUrl || !realStream) {
                     console.error('Error live URL:', stderrUrl);
                     return res.status(500).json({ error: 'No se pudo obtener el flujo en vivo.' });
                 }
 
-                const cmdLiveClip = `ffmpeg -y -i "${realStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+           const cmdLiveClip = `"${ffmpegBin}" -y -i "${realStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
                 exec(cmdLiveClip, (errLive) => {
                     if (errLive || !fs.existsSync(tempVideo)) return res.status(500).json({ error: 'Error capturando el directo en vivo.' });
                     renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                 });
             });
         } else {
-            const cmdDescarga = `yt-dlp ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
+  const cmdDescarga = `"${ytdlpBin}" ${YT_ARGS} -f "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4]/best" --download-sections "*${segInicio}-${segInicio + duracion}" --force-keyframes-at-cuts -o "${tempVideo}" "${url}"`;
             exec(cmdDescarga, (err, stdout, stderr) => {
                 if (!err && fs.existsSync(tempVideo)) {
                     return renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                 }
-                exec(`yt-dlp ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errFallback, streamFallback) => {
+              exec(`"${ytdlpBin}" ${YT_ARGS} -f "best[protocol*=m3u8]/best" -g "${url}"`, (errFallback, streamFallback) => {
                     const urlStream = (streamFallback || '').trim().split('\n')[0];
                     if (errFallback || !urlStream) {
                         console.error('Error yt-dlp clip:', stderr);
                         return res.status(500).json({ error: 'No se pudo descargar el fragmento del video.' });
-                    }
-                    const cmdStream = `ffmpeg -y -i "${urlStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+         const cmdStream = `"${ffmpegBin}" -y -i "${urlStream}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 24 -c:a aac "${tempVideo}"`;
+                   
                     exec(cmdStream, (errStream) => {
                         if (errStream || !fs.existsSync(tempVideo)) {
                             return res.status(500).json({ error: 'No se pudo capturar el flujo del video.' });
@@ -165,9 +173,9 @@ app.post('/api/generar-clip-archivo', upload.single('video'), (req, res) => {
 
     const segInicio = Number(inicio) || 0;
     const duracion = Math.max(5, Math.min(90, (Number(fin) || 30) - segInicio));
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const cmdCut = `"${ffmpegBin}" -y -ss ${segInicio} -i "${req.file.path}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${tempVideo}"`;
 
-    const cmdCut = `ffmpeg -y -ss ${segInicio} -i "${req.file.path}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${tempVideo}"`;
+ 
     exec(cmdCut, (errCut) => {
         if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
         if (errCut || !fs.existsSync(tempVideo)) {
@@ -189,11 +197,8 @@ function renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchi
     const textoLimpio = (textoSubtitulo || '').replace(/['":\\]/g, '').trim();
     if (textoLimpio) {
         filtros.push(`drawtext=text='${textoLimpio}':fontcolor=yellow:bordercolor=black:borderw=3:fontsize=34:x=(w-text_w)/2:y=h*0.12`);
-    }
-
-    const vfArg = filtros.length > 0 ? `-vf "${filtros.join(',')}"` : '';
-    const cmdRender = `ffmpeg -y -i "${tempVideo}" ${vfArg} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${finalVideo}"`;
-
+     const vfArg = filtros.length > 0 ? `-vf "${filtros.join(',')}"` : '';
+    const cmdRender = `"${ffmpegBin}" -y -i "${tempVideo}" ${vfArg} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${finalVideo}"`;
     exec(cmdRender, (errRender) => {
         if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo);
         if (errRender || !fs.existsSync(finalVideo)) {
