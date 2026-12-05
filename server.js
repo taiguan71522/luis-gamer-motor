@@ -157,7 +157,7 @@ app.post('/api/generar-clip', (req, res) => {
                         }
                         renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchivo, baseUrl, res);
                     });
-                });
+
             });
         }
     });
