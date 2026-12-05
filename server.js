@@ -173,9 +173,9 @@ app.post('/api/generar-clip-archivo', upload.single('video'), (req, res) => {
 
     const segInicio = Number(inicio) || 0;
     const duracion = Math.max(5, Math.min(90, (Number(fin) || 30) - segInicio));
-  const cmdCut = `"${ffmpegBin}" -y -ss ${segInicio} -i "${req.file.path}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${tempVideo}"`;
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
 
- 
+    const cmdCut = `"${ffmpegBin}" -y -ss ${segInicio} -i "${req.file.path}" -t ${duracion} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${tempVideo}"`;
     exec(cmdCut, (errCut) => {
         if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
         if (errCut || !fs.existsSync(tempVideo)) {
@@ -197,8 +197,11 @@ function renderizarFinal(tempVideo, finalVideo, formato, textoSubtitulo, idArchi
     const textoLimpio = (textoSubtitulo || '').replace(/['":\\]/g, '').trim();
     if (textoLimpio) {
         filtros.push(`drawtext=text='${textoLimpio}':fontcolor=yellow:bordercolor=black:borderw=3:fontsize=34:x=(w-text_w)/2:y=h*0.12`);
-     const vfArg = filtros.length > 0 ? `-vf "${filtros.join(',')}"` : '';
+    }
+
+    const vfArg = filtros.length > 0 ? `-vf "${filtros.join(',')}"` : '';
     const cmdRender = `"${ffmpegBin}" -y -i "${tempVideo}" ${vfArg} -c:v libx264 -preset ultrafast -crf 23 -c:a aac "${finalVideo}"`;
+
     exec(cmdRender, (errRender) => {
         if (fs.existsSync(tempVideo)) fs.unlinkSync(tempVideo);
         if (errRender || !fs.existsSync(finalVideo)) {
