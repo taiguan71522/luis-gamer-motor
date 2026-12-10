@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LG Studio IA — Constructor Web & Apps</title>
+  <script>
+    document.write('<scr' + 'ipt src="https://' + 'cdn.' + 'tailwindcss.' + 'com"></scr' + 'ipt>');
+    document.write('<scr' + 'ipt src="https://' + 'cdnjs.' + 'cloudflare.' + 'com/ajax/libs/jszip/3.10.1/jszip.min.js"></scr' + 'ipt>');
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 h-screen flex flex-col overflow-hidden font-sans">
+
+  <!-- Barra Superior -->
+  <header class="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center font-bold text-white shadow">LG</div>
+      <span class="font-bold text-base tracking-tight">LG Studio <span class="text-cyan-400">IA</span></span>
+    </div>
+    <div class="flex items-center gap-2">
+      <select id="project-mode" onchange="changeMode()" class="bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-semibold rounded px-2 py-1.5 focus:outline-none">
+        <option value="web">🌐 Web / App Móvil</option>
+        <option value="game3d">🎮 Motor Juego 3D + AdMob</option>
+        <option value="python">💻 Programa PC (.PY / .EXE)</option>
+      </select>
+      <button onclick="setView('desktop')" id="btn-desktop" class="px-2.5 py-1.5 rounded text-xs font-medium bg-indigo-600 text-white">PC</button>
+      <button onclick="setView('mobile')" id="btn-mobile" class="px-2.5 py-1.5 rounded text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Móvil</button>
+      <button onclick="setView('code')" id="btn-code" class="px-2.5 py-1.5 rounded text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700">Código</button>
+      <button onclick="downloadPy()" id="btn-dl-py" class="hidden px-2.5 py-1.5 rounded text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white">Descargar .PY</button>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="openSettings()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700">Configurar API</button>
+      <button onclick="loadFromGitHub()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-700 hover:bg-cyan-600 text-white">Cargar GitHub</button>
+      <button onclick="downloadZip()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white">ZIP + PWA</button>
+      <button onclick="publishGitHub()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white">Publicar</button>
+    </div>
+  </header>
+
+  <!-- Área Principal -->
+  <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+    
+    <!-- Panel Izquierdo: Chat IA -->
+    <section class="w-full md:w-96 bg-slate-900/90 border-r border-slate-800 flex flex-col h-1/2 md:h-full shrink-0">
+      <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+        <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 text-slate-200">
+          Hola Luis. Describe la web, juego 3D o programa que quieres crear y lo construiré en vivo. Primero asegúrate de guardar tu API Key en <b>Configurar API</b>.
+        </div>
+      </div>
+
+      <!-- Alerta Self-Healing -->
+      <div id="error-banner" class="hidden mx-3 mb-2 p-2.5 rounded-lg bg-red-950/90 border border-red-700 text-xs text-red-200 flex items-center justify-between gap-2">
+        <span id="error-text" class="truncate">Error detectado en la app</span>
+        <button onclick="autoFixError()" class="px-2 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-semibold shrink-0">Reparar IA</button>
+      </div>
+
+      <!-- Entrada de Prompt -->
+      <div class="p-3 border-t border-slate-800 bg-slate-900">
+        <textarea id="prompt-input" rows="2" placeholder="Ej: Crea una calculadora gamer con historial..." class="w-full bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-sm text-white focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+        <button onclick="sendPrompt()" id="send-btn" class="mt-2 w-full py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:opacity-95 font-semibold text-sm text-white shadow">Generar / Modificar</button>
+      </div>
+    </section>
+
+    <!-- Panel Derecho: Vista Previa & Editor -->
+    <section class="flex-1 bg-slate-950 flex items-center justify-center p-2 md:p-4 overflow-hidden relative">
+      <iframe id="preview-frame" class="w-full h-full bg-white rounded-xl shadow-2xl border border-slate-800 transition-all duration-300"></iframe>
+      <textarea id="code-editor" oninput="updateFromEditor()" class="hidden w-full h-full bg-slate-900 text-emerald-400 font-mono text-xs p-4 rounded-xl border border-slate-800 focus:outline-none resize-none"></textarea>
+    </section>
+  </main>
+
+  <!-- Modal Configuración -->
+  <div id="settings-modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4">
+      <h2 class="text-lg font-bold text-white">Configuración de LG Studio IA</h2>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Google Gemini API Key (Gratuita)</label>
+        <input id="gemini-key" type="password" placeholder="AIzaSy..." class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">GitHub Personal Access Token (Opcional para Publicar)</label>
+        <input id="gh-token" type="password" placeholder="ghp_..." class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeSettings()" class="px-4 py-2 rounded-lg text-xs bg-slate-800 text-slate-300">Cancelar</button>
+        <button onclick="saveSettings()" class="px-4 py-2 rounded-lg text-xs bg-indigo-600 text-white font-semibold">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Interactivo GitHub (Carga / Publicación) -->
+  <div id="github-modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 id="gh-modal-title" class="text-lg font-bold text-white">GitHub Studio</h2>
+        <button onclick="closeGitHubModal()" class="text-slate-400 hover:text-white text-lg font-bold">&times;</button>
+      </div>
+      
+      <div id="gh-modal-body" class="flex-1 overflow-y-auto space-y-2 pr-1">
+        <!-- Contenido dinámico (Repos o Archivos) -->
+      </div>
+
+      <div id="gh-modal-footer" class="pt-3 border-t border-slate-800 flex justify-end gap-2">
+        <button onclick="closeGitHubModal()" class="px-4 py-2 rounded-lg text-xs bg-slate-800 text-slate-300 hover:bg-slate-700">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const URL_TW = ["https://", "cdn.", "tailwindcss.", "com"].join("");
+    const URL_GEMINI = ["https://", "generativelanguage.", "googleapis.", "com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="].join("");
+
+    let currentCode = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="${URL_TW}"><\/script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex items-center justify-center p-6">
+  <div class="text-center space-y-3">
+    <h1 class="text-3xl font-bold text-cyan-400">Listo para construir</h1>
+    <p class="text-slate-400">Escribe lo que quieres crear en el chat de la izquierda.</p>
+  </div>
+</body>
+</html>`;
+
+    let lastError = "";
+    const iframe = document.getElementById("preview-frame");
+    const editor = document.getElementById("code-editor");
+    const chatBox = document.getElementById("chat-box");
+
+    let loadedRepo = "";
+    let loadedGhPath = "";
+
+    function renderApp(code) {
+      currentCode = code;
+      editor.value = code;
+      document.getElementById("error-banner").classList.add("hidden");
+      const errorCatcher = `<script>
+        window.onerror = function(msg, url, line) {
+          window.parent.postMessage({ type: 'IFRAME_ERROR', message: msg + ' (Línea ' + line + ')' }, '*');
+        };
+      <\/script>`;
+      iframe.srcdoc = code.replace("<head>", "<head>" + errorCatcher);
+    }
+
+    window.addEventListener("message", (e) => {
+      if (e.data && e.data.type === "IFRAME_ERROR") {
+        lastError = e.data.message;
+        document.getElementById("error-text").textContent = "Error: " + lastError;
+        document.getElementById("error-banner").classList.remove("hidden");
+      }
+    });
+
+    function addMsg(text, isUser = false) {
+      const div = document.createElement("div");
+      div.className = isUser
+        ? "bg-indigo-600/30 border border-indigo-500/40 rounded-xl p-3 text-white ml-6"
+        : "bg-slate-800/80 border border-slate-700 rounded-xl p-3 text-slate-200 mr-4";
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function sendPrompt(customPrompt = null) {
+      const apiKey = localStorage.getItem("lg_gemini_key");
+      if (!apiKey) { openSettings(); return; }
+
+      const input = document.getElementById("prompt-input");
+      const prompt = customPrompt || input.value.trim();
+      if (!prompt) return;
+
+      if (!customPrompt) {
+        addMsg(prompt, true);
+        input.value = "";
+      }
+
+      const btn = document.getElementById("send-btn");
+      btn.disabled = true;
+      btn.textContent = "Construyendo...";
+
+      const mode = document.getElementById("project-mode").value;
+      let systemInstruction = "";
+
+      if (mode === "python") {
+        systemInstruction = `Eres un ingeniero de software experto en Python para Windows. Devuelve ÚNICAMENTE el código Python (.py) completo, funcional y listo para compilar a .exe con PyInstaller, usando librerías estándar o tkinter para interfaz gráfica moderna. No incluyas bloques markdown (\`\`\`python) ni texto fuera del código. Incluye comentarios breves arriba con las librerías pip necesarias si usa alguna externa.`;
+      } else if (mode === "game3d") {
+        systemInstruction = `Eres un arquitecto y desarrollador experto en videojuegos 3D con Three.js y Monetización Mobile con Capacitor AdMob. Devuelve ÚNICAMENTE el código HTML completo (con CDN de Three.js https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js, Tailwind CSS desde ${URL_TW} y JavaScript funcional en un solo archivo). No incluyas bloques markdown (\`\`\`html) ni explicaciones fuera del código.
+El juego debe ser totalmente jugable e incluir:
+1) Escena 3D iluminada con Three.js (luces ambiental y direccional, sombras, terreno, niebla).
+2) Jugador controlable en 1ª o 3ª persona.
+3) Enemigos con inteligencia/movimiento básico, detección de colisiones, sistema de vida, daño y puntuación HUD.
+4) Controles adaptativos completos: Teclado (WASD/Flechas + Espacio) para PC, y Joystick táctil virtual + botón de acción flotante para móvil.
+5) Puente Capacitor AdMob (objeto global window.AdMobBridge) con:
+   - Espacio/contenedor de Banner publicitario inferior en pantalla.
+   - Disparo de anuncio Intersticial (window.AdMobBridge.showInterstitial()) activado máximo 1 vez por sesión usando sessionStorage.
+Si ya existe código previo, modifícalo según lo pedido manteniendo todo funcional.`;
+      } else {
+        systemInstruction = `Eres un desarrollador web experto. Devuelve ÚNICAMENTE el código HTML completo (con Tailwind CSS desde ${URL_TW} y JavaScript funcional en un solo archivo). No incluyas bloques markdown (\`\`\`html) ni explicaciones fuera del código. Si ya existe código previo, modifícalo según lo pedido manteniendo todo funcional.`;
+      }
+
+      const fullPrompt = `${systemInstruction}\n\nCÓDIGO ACTUAL:\n${currentCode}\n\nINSTRUCCIÓN DEL USUARIO:\n${prompt}`;
+
+      const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash"];
+      try {
+        let data = null;
+        for (const m of models) {
+          const endpoint = ["https://", "generativelanguage.", "googleapis.", "com/v1beta/models/", m, ":generateContent?key=", apiKey].join("");
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: fullPrompt }] }]
+            })
+          });
+          data = await res.json();
+          if (!data.error) break;
+        }
+        if (data.error) throw new Error(data.error.message);
+
+        let generated = data.candidates[0].content.parts[0].text;
+        generated = generated.replace(/^```(html|python)?\s*/i, "").replace(/```\s*$/i, "").trim();
+        if (mode === "python") {
+          currentCode = generated;
+          editor.value = generated;
+          setView("code");
+          addMsg("¡Programa Python listo! Pulsa 'Descargar .PY' arriba. Para convertirlo a .EXE en Windows ejecuta en consola: pyinstaller --onefile --windowed programa.py");
+        } else {
+          renderApp(generated);
+          addMsg(mode === "game3d" ? "¡Juego 3D + AdMob listo! Prueba los controles en la vista previa." : "¡Listo! App actualizada en la vista previa.");
+        }
+      } catch (err) {
+        addMsg("Error de API: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Generar / Modificar";
+      }
+    }
+
+    function autoFixError() {
+      addMsg("Reparando error automáticamente: " + lastError, true);
+      sendPrompt(`Corrige este error de JavaScript en el código actual: ${lastError}`);
+    }
+
+    function setView(mode) {
+      iframe.classList.toggle("hidden", mode === "code");
+      editor.classList.toggle("hidden", mode !== "code");
+      iframe.style.maxWidth = mode === "mobile" ? "390px" : "100%";
+      ["desktop", "mobile", "code"].forEach(m => {
+        const b = document.getElementById("btn-" + m);
+        b.className = m === mode
+          ? "px-2.5 py-1.5 rounded text-xs font-medium bg-indigo-600 text-white"
+          : "px-2.5 py-1.5 rounded text-xs font-medium bg-slate-800 text-slate-300 hover:bg-slate-700";
+      });
+    }
+
+    function updateFromEditor() {
+      currentCode = editor.value;
+      iframe.srcdoc = currentCode;
+    }
+
+    function openSettings() {
+      document.getElementById("gemini-key").value = localStorage.getItem("lg_gemini_key") || "";
+      document.getElementById("gh-token").value = localStorage.getItem("lg_gh_token") || "";
+      document.getElementById("settings-modal").classList.remove("hidden");
+    }
+    function closeSettings() { document.getElementById("settings-modal").classList.add("hidden"); }
+    function saveSettings() {
+      localStorage.setItem("lg_gemini_key", document.getElementById("gemini-key").value.trim());
+      localStorage.setItem("lg_gh_token", document.getElementById("gh-token").value.trim());
+      closeSettings();
+      addMsg("Configuración guardada localmente.");
+    }
+
+    function closeGitHubModal() {
+      document.getElementById("github-modal").classList.add("hidden");
+    }
+
+    async function fetchGitHubRepos() {
+      const token = localStorage.getItem("lg_gh_token");
+      const headers = { 
+        "Authorization": "token " + token, 
+        "Accept": "application/vnd.github.v3+json" 
+      };
+
+      const userRes = await fetch("https://api.github.com/user", { headers });
+      if (!userRes.ok) throw new Error("No se pudo autenticar con GitHub. Comprueba tu token en Configurar API.");
+      const userData = await userRes.json();
+      const username = userData.login;
+
+      const reposRes = await fetch(`https://api.github.com/user/repos?per_page=100&sort=updated`, { headers });
+      if (!reposRes.ok) throw new Error("No se pudo obtener la lista de repositorios.");
+      const repos = await reposRes.json();
+      return { username, repos };
+    }
+
+    async function loadFromGitHub() {
+      const token = localStorage.getItem("lg_gh_token");
+      if (!token) { alert("Guarda primero tu GitHub Token en Configurar API."); openSettings(); return; }
+
+      const inputVal = prompt("Introduce la URL de tu repositorio o página de GitHub (ej: https://github.com/usuario/repo o https://usuario.github.io/repo/):");
+      if (!inputVal) return;
+
+      let username = "";
+      let repoName = "";
+
+      const cleanVal = inputVal.trim();
+      if (cleanVal.includes("github.io")) {
+        const match = cleanVal.match(/https?:\/\/([^\.]+)\.github\.io\/([^\/]+)/);
+        if (match) {
+          username = match[1];
+          repoName = match[2];
+        }
+      } else if (cleanVal.includes("github.com")) {
+        const match = cleanVal.match(/https?:\/\/github\.com\/([^\/]+)\/([^\/]+)/);
+        if (match) {
+          username = match[1];
+          repoName = match[2].replace(/\.git$/, "");
+        }
+      }
+
+      if (!username || !repoName) {
+        alert("No se pudo extraer el usuario y el repositorio de la URL proporcionada. Asegúrate de que el formato sea correcto.");
+        return;
+      }
+
+      addMsg(`Cargando archivo index.html desde ${username}/${repoName}...`);
+
+      try {
+        const headers = { 
+          "Authorization": "token " + token, 
+          "Accept": "application/vnd.github.v3+json" 
+        };
+
+        const fileRes = await fetch(`https://api.github.com/repos/${username}/${repoName}/contents/index.html`, { headers });
+        if (!fileRes.ok) throw new Error("No se pudo encontrar el archivo index.html en el repositorio especificado.");
+        
+        const fileData = await fileRes.json();
+        const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\s/g, ""))));
+        
+        loadedRepo = repoName;
+        loadedGhPath = "index.html";
+        renderApp(decoded);
+        addMsg(`¡Cargado "index.html" desde el repositorio "${loadedRepo}" con éxito!`);
+      } catch (e) {
+        alert("Error al cargar desde GitHub: " + e.message);
+        addMsg("Error al cargar desde GitHub: " + e.message);
+      }
+    }
+
+    async function loadRepoFiles(username, repoName) {
+      const token = localStorage.getItem("lg_gh_token");
+      const title = document.getElementById("gh-modal-title");
+      const body = document.getElementById("gh-modal-body");
+      
+      title.textContent = `Archivos de "${repoName}"`;
+      body.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Leyendo archivos...</p>`;
+
+      try {
+        const headers = { 
+          "Authorization": "token " + token, 
+          "Accept": "application/vnd.github.v3+json" 
+        };
+
+        const res = await fetch(`https://api.github.com/repos/${username}/${repoName}/contents/`, { headers });
+        if (!res.ok) throw new Error("No se pudo leer el contenido del repositorio.");
+        const items = await res.json();
+        const files = Array.isArray(items) ? items.filter(i => i.type === "file") : [items];
+
+        if (!files.length) {
+          body.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Este repositorio no contiene archivos directos.</p>`;
+          return;
+        }
+
+        body.innerHTML = "";
+        files.forEach(f => {
+          const btn = document.createElement("button");
+          btn.className = "w-full text-left p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 hover:border-emerald-500 transition flex items-center justify-between group";
+          btn.innerHTML = `
+            <div class="font-mono text-xs font-semibold text-white group-hover:text-emerald-400 flex items-center gap-2">
+              📄 ${f.name}
+            </div>
+            <span class="text-xs text-emerald-400 font-semibold opacity-0 group-hover:opacity-100 transition">Cargar al Editor &rarr;</span>
+          `;
+          btn.onclick = async () => {
+            loadedRepo = repoName;
+            loadedGhPath = f.name;
+            closeGitHubModal();
+            addMsg(`Cargando archivo "${f.name}"...`);
+            
+            const fileRes = await fetch(f.url, { headers });
+            const fileData = await fileRes.json();
+            const decoded = decodeURIComponent(escape(atob(fileData.content.replace(/\s/g, ""))));
+            renderApp(decoded);
+            addMsg(`¡Cargado "${loadedGhPath}" desde el repositorio "${loadedRepo}" con éxito!`);
+          };
+          body.appendChild(btn);
+        });
+      } catch (e) {
+        body.innerHTML = `<p class="text-xs text-red-400 py-4 text-center">Error: ${e.message}</p>`;
+      }
+    }
+
+    async function downloadZip() {
+      const zip = new JSZip();
+      zip.file("index.html", currentCode);
+      zip.file("manifest.json", JSON.stringify({
+        name: "LG Studio App",
+        short_name: "LG App",
+        start_url: "./index.html",
+        display: "standalone",
+        background_color: "#0f172a",
+        theme_color: "#06b6d4"
+      }, null, 2));
+      zip.file("sw.js", "self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));");
+      zip.file("app-ads.txt", "google.com, pub-3468112774710216, DIRECT, f08c47fec0942fa0");
+      
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "lg-studio-pwa.zip";
+      a.click();
+    }
+
+    async function publishGitHub() {
+      const token = localStorage.getItem("lg_gh_token");
+      if (!token) { alert("Guarda primero tu GitHub Token en Configurar API."); openSettings(); return; }
+
+      const modal = document.getElementById("github-modal");
+      const title = document.getElementById("gh-modal-title");
+      const body = document.getElementById("gh-modal-body");
+      
+      title.textContent = "Publicar en GitHub — Selecciona Destino";
+      body.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">Cargando repositorios y opciones de publicación...</p>`;
+      modal.classList.remove("hidden");
+
+      try {
+        const { username, repos } = await fetchGitHubRepos();
+
+        body.innerHTML = `
+          <div class="space-y-4">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Seleccionar Repositorio Existente o Crear Nuevo</label>
+              <select id="pub-repo-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white">
+                <option value="__new__">✨ + Crear un nuevo repositorio...</option>
+                ${repos.map(r => `<option value="${r.name}" ${loadedRepo === r.name ? 'selected' : ''}>${r.name} (${r.private ? 'Privado' : 'Público'})</option>`).join('')}
+              </select>
+            </div>
+            <div id="pub-new-repo-box" class="hidden">
+              <label class="block text-xs text-slate-400 mb-1">Nombre del Nuevo Repositorio</label>
+              <input id="pub-new-repo-name" type="text" placeholder="mi-nueva-app" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Nombre del Archivo de Destino</label>
+              <input id="pub-file-path" type="text" value="${loadedGhPath || 'index.html'}" placeholder="index.html" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white font-mono" />
+            </div>
+          </div>
+        `;
+
+        const select = document.getElementById("pub-repo-select");
+        const newBox = document.getElementById("pub-new-repo-box");
+        select.onchange = () => {
+          newBox.classList.toggle("hidden", select.value !== "__new__");
+        };
+        select.onchange();
+
+        const footer = document.getElementById("gh-modal-footer");
+        footer.innerHTML = `
+          <button onclick="closeGitHubModal()" class="px-4 py-2 rounded-lg text-xs bg-slate-800 text-slate-300 hover:bg-slate-700">Cancelar</button>
+          <button onclick="executePublish('${username}')" class="px-4 py-2 rounded-lg text-xs bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Publicar Ahora</button>
+        `;
+      } catch (e) {
+        body.innerHTML = `<p class="text-xs text-red-400 py-4 text-center">Error: ${e.message}</p>`;
+      }
+    }
+
+    async function executePublish(username) {
+      const token = localStorage.getItem("lg_gh_token");
+      const selectVal = document.getElementById("pub-repo-select").value;
+      const pathInput = document.getElementById("pub-file-path").value.trim() || "index.html";
+
+      let targetRepo = selectVal;
+      const headers = { "Authorization": "token " + token, "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+
+      closeGitHubModal();
+      addMsg("Preparando publicación en GitHub...");
+
+      try {
+        if (targetRepo === "__new__") {
+          const newName = document.getElementById("pub-new-repo-name").value.trim();
+          if (!newName) { alert("Introduce un nombre para el nuevo repositorio."); return; }
+          targetRepo = newName.toLowerCase().replace(/[^a-z0-9-]/g, "-");
+
+          const createRes = await fetch("https://api.github.com/user/repos", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ name: targetRepo, description: "Creado con LG Studio IA", homepage: `https://${username}.github.io/${targetRepo}/`, auto_init: true })
+          });
+          if (!createRes.ok && createRes.status !== 422) throw new Error("No se pudo crear el nuevo repositorio.");
+          await new Promise(r => setTimeout(r, 2000));
+        }
+
+        loadedRepo = targetRepo;
+        loadedGhPath = pathInput;
+
+        const apiUrl = `https://api.github.com/repos/${username}/${targetRepo}/contents/${pathInput}`;
+        const contentB64 = btoa(unescape(encodeURIComponent(currentCode)));
+
+        let sha = null;
+        const check = await fetch(apiUrl, { headers });
+        if (check.ok) {
+          const existing = await check.json();
+          sha = existing.sha;
+        }
+
+        const res = await fetch(apiUrl, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({
+            message: `Actualizar ${pathInput} mediante LG Studio IA`,
+            content: contentB64,
+            ...(sha ? { sha } : {})
+          })
+        });
+
+        if (!res.ok) throw new Error("No se pudo guardar el archivo en GitHub.");
+
+        const liveUrl = `https://${username}.github.io/${targetRepo}/${pathInput === 'index.html' ? '' : pathInput}`;
+        addMsg(`¡Publicado con éxito en GitHub!\nRepositorio: ${targetRepo}\nEnlace: ${liveUrl}`);
+      } catch (e) {
+        alert("Error al publicar en GitHub: " + e.message);
+      }
+    }
+
+    function changeMode() {
+      const mode = document.getElementById("project-mode").value;
+      const isPy = mode === "python";
+      document.getElementById("btn-dl-py").classList.toggle("hidden", !isPy);
+      if (isPy) {
+        setView("code");
+        addMsg("Modo Programa PC activado. Describe el programa que quieres crear (ej. escáner de archivos, organizador, bot, etc.).");
+      } else if (mode === "game3d") {
+        setView("desktop");
+        addMsg("Modo Motor Juego 3D + AdMob activado. Describe el juego 3D que deseas (ej. shooter espacial, supervivencia zombi 3D, carreras...) y lo generaré con Three.js, controles PC/móvil y anuncios AdMob.");
+      } else {
+        setView("desktop");
+        addMsg("Modo Web / App Móvil activado.");
+      }
+    }
+
+    function downloadPy() {
+      const blob = new Blob([currentCode], { type: "text/x-python" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "programa.py";
+      a.click();
+    }
+
+    renderApp(currentCode);
+  </script>
+</body>
+</html>
